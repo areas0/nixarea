@@ -23,7 +23,7 @@
       # Pinned to the 26.05 release branch to match nixpkgs. master tracks
       # unstable, and its kmscon target expects the structured
       # `services.kmscon.config` option that only exists on unstable.
-      url = "github:nix-community/stylix/master";
+      url = "github:nix-community/stylix/release-26.11";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
