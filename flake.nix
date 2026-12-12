@@ -222,5 +222,37 @@
           additionalConfig = personalConfig;
         };
       };
+
+      # Standalone home-manager for a non-NixOS WSL distro (CLI profile only, no stylix/GUI):
+      #   home-manager switch --flake .#areas-wsl
+      homeConfigurations.areas-wsl =
+        let
+          wslConfig = {
+            wallpaper = workConfig.wallpaper;
+            theme = workConfig.theme;
+            # Work CLI tools only (workConfig minus the GUI notion-app).
+            additionalPackages = [
+              pkgs.hammer
+              pkgs.kubectl-stack
+              pkgs.kubectl-ctx
+              pkgs.kubectl-client
+            ];
+          };
+        in
+        home-manager.lib.homeManagerConfiguration {
+          inherit pkgs;
+          modules = [ ./home/cli.nix ];
+          extraSpecialArgs = {
+            inherit
+              pkgs
+              pkgs-unstable
+              nvchad4nix
+              claude-code
+              ;
+            additionalConfig = wslConfig;
+            # Only used by the nvchad theme, to keep the same palette as the desktop hosts.
+            matugenScheme = mkMatugenScheme wslConfig.theme wslConfig.wallpaper;
+          };
+        };
     };
 }
