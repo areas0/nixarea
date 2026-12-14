@@ -30,6 +30,22 @@
   # class of failure. Revisit once those issues are fixed upstream.
   boot.kernelPackages = pkgs.linuxPackages;
 
+  # Thin-and-light chassis: the 155U is allowed to boost to 57 W, which the
+  # cooling can't sustain, so unbounded nix builds end up thermal-throttling.
+  # Cap build parallelism (jobs * cores <= 14 threads, with headroom for the
+  # desktop) and let builds yield to interactive work.
+  nix.settings = {
+    max-jobs = 2;
+    cores = 6;
+  };
+  nix.daemonCPUSchedPolicy = "idle";
+  nix.daemonIOSchedClass = "idle";
+
+  # Active thermal management (Intel DPTF/RAPL) instead of letting the package
+  # run into the 100 °C trip point, plus a user-selectable power profile.
+  services.thermald.enable = true;
+  services.power-profiles-daemon.enable = true;
+
   systemd.services = {
     pritunl-client-service = {
       description = "Pritunl Client Daemon";

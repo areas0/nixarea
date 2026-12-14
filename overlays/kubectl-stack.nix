@@ -26,7 +26,7 @@ let
     # `replace github.com/padoa/stack-info/operator => ../operator`.
     env.GOWORK = "off";
 
-    vendorHash = "sha256-zUxnZBLSTrZiP8CreC9OsrUZEZOQ2WoEYHQ/Q0EJ5fk=";
+    vendorHash = "sha256-JDR9SCbxMkQ+FeWbwtL23wSOLHTzDsWuDBmxD1T56Xk=";
 
     ldflags = [
       "-s"

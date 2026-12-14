@@ -38,11 +38,11 @@ let
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "notion-bin";
-  version = "7.39.0";
+  version = "7.46.1";
 
   src = fetchurl {
     url = "https://desktop-release.notion-static.com/Notion%20Setup%20${finalAttrs.version}.exe";
-    hash = "sha256-l6pIn0vxZn/HpY8UDjsDxv3XhJaqe3Q9xP92bgNSIs0=";
+    hash = "sha512-217TEnJdQnLGkd5RaKy5vTAkdLmz4+Td9ptuIspvKjGIPHz7HpB246j+AXT6TLZ2hWciWQY/1H0FbKRuKyV9CA==";
   };
 
   nativeBuildInputs = [
@@ -86,25 +86,31 @@ stdenv.mkDerivation (finalAttrs: {
     cp -vf ${./notion.png} "asar_patched/.webpack/main/trayIcon.png"
 
     sed -i 's|this.tray.on("click",()=>{this.onClick()})|this.tray.setContextMenu(this.trayMenu),this.tray.on("click",()=>{this.onClick()})|g' "asar_patched/.webpack/main/index.js"
-    sed -i 's|getIcon(){[^}]*}|getIcon(){return require("path").resolve(__dirname, "trayIcon.png");}|g' "asar_patched/.webpack/main/index.js"
+    # early return rather than rewriting the body: getIcon() has nested braces
+    # since 7.46, and Notion's own linux icons live in process.resourcesPath,
+    # which under nixpkgs' electron is electron's resources dir, not ours.
+    sed -i 's|getIcon(){|getIcon(){return require("path").resolve(__dirname, "trayIcon.png");|g' "asar_patched/.webpack/main/index.js"
 
     # fake the useragent as windows to fix the spellchecker languages selector and other issues
     sed -i 's|e.setUserAgent(`''${e.getUserAgent()} WantsServiceWorker`),|e.setUserAgent(`''${e.getUserAgent().replace("Linux", "Windows")} WantsServiceWorker`),|g' "asar_patched/.webpack/main/index.js"
 
     # use the windows version of the tray menu
-    sed -i 's|="win32"===process.platform?function(e,t){const{isOpenAtLoginEnabled|="linux"===process.platform?function(e,t){const{isOpenAtLoginEnabled|g' "asar_patched/.webpack/main/index.js"
+    sed -i 's|function(e,t){return"win32"===process.platform?\[|function(e,t){return"linux"===process.platform?[|g' "asar_patched/.webpack/main/index.js"
 
     # Notion handles auto-update opt-out and single-instance/url opening on linux
     # natively since 7.3x, so those patches are gone. Fail the build if a patch
     # above stops matching the (minified) bundle instead of silently skipping it.
     for needle in \
       'this.tray.setContextMenu(this.trayMenu),this.tray.on("click"' \
-      'trayIcon.png");}' \
+      'getIcon(){return require("path").resolve(__dirname, "trayIcon.png");' \
       'getUserAgent().replace("Linux", "Windows")' \
-      '="linux"===process.platform?function(e,t){const{isOpenAtLoginEnabled'; do
+      'function(e,t){return"linux"===process.platform?['; do
       grep -qF -- "$needle" asar_patched/.webpack/main/index.js \
         || { echo "patch no longer applies: $needle" >&2; exit 1; }
     done
+
+    # a patch can match and still break the bundle; make that a build failure
+    ELECTRON_RUN_AS_NODE=1 ${electron}/bin/electron --check asar_patched/.webpack/main/index.js
 
     runHook postPatch
   '';

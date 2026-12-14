@@ -55,7 +55,7 @@ let
       echo 'replace github.com/padoa/stack-info-operator => ../operator-src' >> hammer/go.mod
     '';
 
-    vendorHash = "sha256-JcGcsS28kIYTJieUV41A5bxsflB2eWq8f4zDHwCjQqc=";
+    vendorHash = "sha256-x1AzvnpYNVWCs0qc+w3OwKcs6dpY7JYcChHCV2L+il0=";
 
     ldflags = [
       "-s"

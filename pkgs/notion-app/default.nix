@@ -26,7 +26,7 @@ let
 in
 symlinkJoin {
   pname = "notion-app";
-  version = "7.39.0";
+  version = "7.46.1";
 
   paths = [
     notion-bin
