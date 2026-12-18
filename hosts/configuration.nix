@@ -11,6 +11,33 @@
   stylix = {
     enable = true;
     polarity = "dark";
+
+    # One place for typography, pointer and icons; stylix fans these out to
+    # kitty, GTK, Qt, fontconfig and the Hyprland cursor. The monospace font is
+    # left at stylix's default (DejaVu Sans Mono): Iosevka Nerd Font Mono was
+    # tried and dropped.
+    fonts = {
+      sansSerif = {
+        package = pkgs.inter;
+        name = "Inter";
+      };
+    };
+
+    # The light Ice variant: a white pointer with a dark outline stays visible
+    # on the pure-black AMOLED theme, where a dark cursor would vanish.
+    cursor = {
+      package = pkgs.bibata-cursors;
+      name = "Bibata-Modern-Ice";
+      size = 24;
+    };
+
+    # Papirus folders tinted to match the lilac accent of the current palette.
+    icons = {
+      enable = true;
+      package = pkgs.papirus-icon-theme.override { color = "violet"; };
+      dark = "Papirus-Dark";
+      light = "Papirus-Light";
+    };
   };
 
   networking.networkmanager = {
