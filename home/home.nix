@@ -59,7 +59,6 @@ in
     pkgs-unstable.pritunl-client
     pkgs.yarn
     pkgs.tree
-    pkgs.bat
     pkgs.file
     pkgs.coreutils
     pkgs.gnugrep
@@ -163,8 +162,6 @@ in
     pkgs-unstable.openhue-cli
 
     pkgs-unstable.galaxy-buds-client
-
-    pkgs.fastfetch
 
     pkgs-unstable.nvd
     pkgs.rtk
