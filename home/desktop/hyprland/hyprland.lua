@@ -81,6 +81,13 @@ local fileManager = "thunar"
 
 local noctaliaLaunch = "noctalia"
 
+-- Stylix (matugen) palette as bare RRGGBB hex, substituted by default.nix. Wrap
+-- with rgba(<hex><alpha>) where an alpha is wanted. Hyprland's own `rgb()` /
+-- `rgba()` string syntax is what hl.config colour fields expect.
+local primary  = "@primary@"
+local tertiary = "@tertiary@"
+local outline  = "@outline@"
+
 -- Full IPC command per action, in the flat `noctalia msg <command>` scheme.
 local nc = {
     lock          = "noctalia msg session lock",
@@ -155,9 +162,17 @@ hl.config({
 -- splits by concern; we keep one big block since it mirrors settings.nix.
 hl.config({
     general = {
-        gaps_in     = 2,
+        gaps_in     = 4,
         gaps_out    = 0,
         border_size = 1,
+
+        -- OLED-aware borders. The stylix defaults are solid and bright for both
+        -- states, which means every unfocused window keeps a bright static line
+        -- on the panel for hours. Active gets a translucent primary->tertiary
+        -- gradient; inactive nearly disappears. No animated (looping) border
+        -- angle on purpose: it forces a redraw every frame on a 360Hz panel.
+        ["col.active_border"]   = { colors = { "rgba(" .. primary .. "cc)", "rgba(" .. tertiary .. "cc)" }, angle = 45 },
+        ["col.inactive_border"] = "rgba(" .. outline .. "30)",
     },
 
     dwindle = {
@@ -177,8 +192,42 @@ hl.config({
     },
 
     decoration = {
-        rounding = 4,
+        -- 10 reads as a clear step up from 4 without fighting noctalia's 40px
+        -- screen corners; rounding_power > 2 gives a squarer "squircle" curve
+        -- than a plain circular arc at the same radius.
+        rounding       = 10,
+        rounding_power = 3,
+
+        -- Soft primary-tinted halo on the focused window only. Inactive windows
+        -- get a fully transparent shadow, so nothing bright stays static.
+        shadow = {
+            enabled        = true,
+            range          = 24,
+            render_power   = 3,
+            color          = "rgba(" .. primary .. "30)",
+            color_inactive = "rgba(00000000)",
+        },
+
+        -- Dim unfocused windows slightly: helps focus and lowers average
+        -- luminance on the OLED. Video windows opt out below (no-dim rules).
+        dim_inactive = true,
+        dim_strength = 0.10,
+
+        -- Glow around the focused window, kept after trying it live (the
+        -- SUPER+ALT+G toggle below can still switch it off). Inactive windows
+        -- get a transparent glow, so only one window is ever lit.
+        glow = {
+            enabled        = true,
+            range          = 18,
+            render_power   = 3,
+            color          = "rgba(" .. primary .. "66)",
+            color_inactive = "rgba(00000000)",
+        },
+
         blur = {
+            -- Variant 6 was picked by cycling 0..10 live (SUPER+ALT+B); the
+            -- numeric order is not documented, so the number is all we have.
+            variant  = 6,
             enabled  = true,
             size     = 8,
             passes   = 3,
@@ -192,6 +241,33 @@ hl.config({
         force_default_wallpaper  = 0,
     },
 })
+
+
+-- ----------------------------------------------------------------------------
+-- ANIMATIONS
+-- ----------------------------------------------------------------------------
+-- Curve names are prefixed `rice` so they never collide with built-in ones.
+-- Bezier points are the two control points {x1, y1}, {x2, y2}.
+hl.curve("riceExpo", { type = "bezier", points = { {0.16, 1},    {0.3, 1}  } })  -- easeOutExpo: fast start, long soft landing
+hl.curve("riceIn",   { type = "bezier", points = { {0.32, 0},    {0.67, 0} } })  -- easeInCubic: exits accelerate away
+-- Springs: damping ratio = damping / (2*sqrt(stiffness*mass)).
+hl.curve("ricePop",  { type = "spring", mass = 1, stiffness = 320, damping = 26 }) -- ratio ~0.73: a hint of overshoot on open
+hl.curve("riceMove", { type = "spring", mass = 1, stiffness = 260, damping = 30 }) -- ratio ~0.93: settles without bounce
+
+hl.animation({ leaf = "global",        enabled = true, speed = 10,  bezier = "default" })
+hl.animation({ leaf = "border",        enabled = true, speed = 6,   bezier = "riceExpo" })
+hl.animation({ leaf = "windows",       enabled = true, speed = 5,   spring = "riceMove" })
+hl.animation({ leaf = "windowsIn",     enabled = true, speed = 4.5, spring = "ricePop",  style = "popin 85%" })
+hl.animation({ leaf = "windowsOut",    enabled = true, speed = 2.5, bezier = "riceIn",   style = "popin 88%" })
+hl.animation({ leaf = "fade",          enabled = true, speed = 3,   bezier = "riceExpo" })
+hl.animation({ leaf = "fadeIn",        enabled = true, speed = 3,   bezier = "riceExpo" })
+hl.animation({ leaf = "fadeOut",       enabled = true, speed = 2.5, bezier = "riceIn" })
+hl.animation({ leaf = "layers",        enabled = true, speed = 4,   bezier = "riceExpo" })
+hl.animation({ leaf = "layersIn",      enabled = true, speed = 4,   bezier = "riceExpo", style = "fade" })
+hl.animation({ leaf = "layersOut",     enabled = true, speed = 2.5, bezier = "riceIn",   style = "fade" })
+hl.animation({ leaf = "workspaces",    enabled = true, speed = 4.5, bezier = "riceExpo", style = "slidefade 12%" })
+hl.animation({ leaf = "workspacesIn",  enabled = true, speed = 4.5, bezier = "riceExpo", style = "slidefade 12%" })
+hl.animation({ leaf = "workspacesOut", enabled = true, speed = 4.5, bezier = "riceExpo", style = "slidefade 12%" })
 
 
 -- ----------------------------------------------------------------------------
@@ -381,6 +457,11 @@ hl.window_rule({
 })
 
 hl.window_rule({ name = "code-opacity", match = { class = "code"     }, opacity = 0.95 })
+
+-- dim_inactive would also dim a video playing on the unfocused monitor, which is
+-- the same problem the Zen note below avoids for `opacity`. Exempt video apps.
+hl.window_rule({ name = "no-dim-zen", match = { class = "^(zen|zen-beta)$" }, no_dim = true })
+hl.window_rule({ name = "no-dim-mpv", match = { class = "^(mpv)$"          }, no_dim = true })
 -- Zen: no compositor-level opacity. Hyprland's `opacity` is per-window, so it also
 -- dims video. Transparency is handled inside the browser by the Transparent Zen mod
 -- (zen.widget.linux.transparency), which only affects UI/page backgrounds and
@@ -562,14 +643,16 @@ for _, b in ipairs(focusKeys) do
 end
 
 -- ---- Screenshots ---------------------------------------------------------
--- Multi-line shell commands need careful quoting; Lua's `[[...]]` long-string
--- syntax avoids escape hell.
-hl.bind(mod .. " + SHIFT + S",
-        hl.dsp.exec_cmd([[bash -c 'grim -g "$(slurp)" - | tee ~/Pictures/Screenshots/$(date +%Y%m%d_%H%M%S).png | wl-copy']]),
-        { description = "screenshot (region) -> file + clipboard" })
-hl.bind(mod .. " + SHIFT + P",
-        hl.dsp.exec_cmd([[bash -c 'grim - | tee ~/Pictures/Screenshots/$(date +%Y%m%d_%H%M%S).png | wl-copy']]),
-        { description = "screenshot (full) -> file + clipboard" })
+-- Handled by noctalia (replaces the old grim + slurp pipelines). Output policy
+-- (save folder, copy to clipboard, freeze-before-select) lives in
+-- [shell.screenshot] in home/desktop/noctalia-v5/default.nix; the flags here only
+-- choose what to capture and whether to open the annotation editor first.
+hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen pick"),
+        { description = "screenshot: select a region -> file + clipboard" })
+hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen pick --annotate"),
+        { description = "screenshot: select a region, annotate, then save/copy" })
+hl.bind(mod .. " + SHIFT + P", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen"),
+        { description = "screenshot: focused monitor -> file + clipboard" })
 
 -- ---- Audio ---------------------------------------------------------------
 -- Note: no leading comma like hyprlang's `, XF86...`. A bare keysym means
@@ -604,6 +687,44 @@ for i = 0, 8 do
     hl.bind(mod .. " + code:1" .. i,           hl.dsp.focus({ workspace = ws }))
     hl.bind(mod .. " + SHIFT + code:1" .. i,   hl.dsp.window.move({ workspace = ws }))
 end
+
+
+-- ----------------------------------------------------------------------------
+-- VISUAL EXPERIMENTS (live toggles; nothing here persists across a reload)
+-- ----------------------------------------------------------------------------
+-- Hyprland 0.57 ships extra decoration effects. These binds flip them live and
+-- show what changed in a noctalia notification. Glow and blur variant 6 were
+-- kept and now live in the decoration block above; the toggles stay so they
+-- can be compared against the alternatives again. The state below must mirror
+-- the permanent values, since the toggles start from it.
+--   SUPER+ALT+G   toggle glow  (halo around the focused window)
+--   SUPER+ALT+B   cycle blur variants 0..10 (0 = the plain blur used before)
+--   SUPER+ALT+M   toggle motion blur (off by default)
+hl.config({ decoration = { motion_blur = { enabled = false } } })
+
+local fx = { glow = true, motionBlur = false, blurVariant = 6 }
+
+local function fxNotify(title, body)
+    hl.exec_cmd(string.format([[bash -c 'noctalia msg notification-show "%s" "%s"']], title, body))
+end
+
+hl.bind(mod .. " + ALT + G", function()
+    fx.glow = not fx.glow
+    hl.config({ decoration = { glow = { enabled = fx.glow } } })
+    fxNotify("Glow", fx.glow and "on" or "off")
+end, { description = "experiment: toggle glow" })
+
+hl.bind(mod .. " + ALT + B", function()
+    fx.blurVariant = (fx.blurVariant + 1) % 11
+    hl.config({ decoration = { blur = { variant = fx.blurVariant } } })
+    fxNotify("Blur variant", tostring(fx.blurVariant))
+end, { description = "experiment: cycle blur variant 0..10" })
+
+hl.bind(mod .. " + ALT + M", function()
+    fx.motionBlur = not fx.motionBlur
+    hl.config({ decoration = { motion_blur = { enabled = fx.motionBlur } } })
+    fxNotify("Motion blur", fx.motionBlur and "on" or "off")
+end, { description = "experiment: toggle motion blur" })
 
 
 -- ----------------------------------------------------------------------------

@@ -16,10 +16,18 @@
   #
   # `@samsungFullLink@` in the lua file is substituted per host from
   # additionalConfig (true only where the Samsung gets a DP 1.4+DSC link).
+  # `@primary@` / `@tertiary@` / `@outline@` are bare RRGGBB hex values from the
+  # stylix (matugen) palette, so the borders and shadows in the lua file follow
+  # the wallpaper theme instead of hardcoding colours.
   wayland.windowManager.hyprland.extraConfig =
     builtins.replaceStrings
-      [ "@samsungFullLink@" ]
-      [ (lib.boolToString (additionalConfig.samsungFullLink or false)) ]
+      [ "@samsungFullLink@" "@primary@" "@tertiary@" "@outline@" ]
+      [
+        (lib.boolToString (additionalConfig.samsungFullLink or false))
+        config.lib.stylix.colors.base0D
+        config.lib.stylix.colors.base0E
+        config.lib.stylix.colors.base03
+      ]
       (builtins.readFile ./hyprland.lua);
 
   xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
