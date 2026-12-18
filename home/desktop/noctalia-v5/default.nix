@@ -1,11 +1,72 @@
 {
   pkgs,
+  lib,
   noctalia-v5,
   additionalConfig,
   ...
 }:
 let
   toml = pkgs.formats.toml { };
+
+  # Desktop widgets sit on the Bottom layer, so they only show on an empty
+  # workspace or in gaps: a deliberately tiny set, text-only (no card behind
+  # them) except the media player, which hides itself when nothing is playing.
+  # Positions are logical pixels on the 2560x1440 Odyssey (matched by its model
+  # name, so the layout stays hidden on any other monitor) and were composed
+  # for assets/oshinoko.png, whose right edge is a quiet dark band: the clock
+  # and weather sit there, clear of the face and the bright sparkles. Tune with
+  # `noctalia msg desktop-widgets-edit` (SUPER+.); a GUI edit is saved to
+  # settings.toml and then takes precedence over this layout.
+  desktopWidgets = {
+    enabled = true;
+    schema_version = 2;
+    widget_order = [
+      "clock_main"
+      "weather_main"
+      "media_main"
+    ];
+
+    widget = {
+      clock_main = {
+        type = "clock";
+        output = "Odyssey";
+        cx = 2290.0;
+        cy = 440.0;
+        settings = {
+          clock_style = "digital";
+          format = "{:%H:%M}";
+          center_text = true;
+          background = false;
+          color = "on_surface";
+          shadow = true;
+        };
+      };
+
+      weather_main = {
+        type = "weather";
+        output = "Odyssey";
+        cx = 2290.0;
+        cy = 570.0;
+        settings = {
+          background = false;
+          color = "on_surface_variant";
+          shadow = true;
+        };
+      };
+
+      media_main = {
+        type = "media_player";
+        output = "Odyssey";
+        cx = 2290.0;
+        cy = 720.0;
+        settings = {
+          layout = "horizontal";
+          hide_when_no_media = true;
+          background_opacity = 0.7;
+        };
+      };
+    };
+  };
 
   # V5 picks/cycles wallpapers from a directory (single-file paths land in their
   # own store path, so dirOf would just return /nix/store). Point at the repo
@@ -47,6 +108,11 @@ let
       # beta.9: surface a result's desktop actions (e.g. "New window") in the
       # launcher instead of only the default activation.
       launcher.show_app_actions = true;
+
+      # Where the screenshot binds in hyprland.lua save to (the directory used
+      # before they moved to noctalia). Region capture freezes the screen and
+      # copies to the clipboard by default.
+      screenshot.directory = "~/Pictures/Screenshots";
     };
 
     theme = {
@@ -200,9 +266,16 @@ let
     widget.gpu_usage.stat = "gpu_usage";
     widget.gpu_vram_used.type = "sysmon";
     widget.gpu_vram_used.stat = "gpu_vram_used";
+  }
+  # The layout above is composed for the personal (AMOLED) wallpaper only.
+  // lib.optionalAttrs (additionalConfig.theme.amoled or false) {
+    desktop_widgets = desktopWidgets;
   };
 in
 {
+  # Timer that flips the bar between top and bottom to spread OLED wear.
+  imports = [ ./burn-in.nix ];
+
   home.packages = [
     noctalia-v5.packages.${pkgs.stdenv.hostPlatform.system}.default
   ];
