@@ -8,6 +8,13 @@
 let
   toml = pkgs.formats.toml { };
 
+  # Twinkling overlays for the wallpaper's glowing stars; see sparkles.nix.
+  sparkles = import ./sparkles.nix {
+    inherit pkgs lib;
+    wallpaper = additionalConfig.wallpaper;
+    output = "Odyssey";
+  };
+
   # Desktop widgets sit on the Bottom layer, so they only show on an empty
   # workspace or in gaps: a deliberately tiny set, text-only (no card behind
   # them) except the media player, which hides itself when nothing is playing.
@@ -20,13 +27,13 @@ let
   desktopWidgets = {
     enabled = true;
     schema_version = 2;
-    widget_order = [
+    widget_order = sparkles.order ++ [
       "clock_main"
       "weather_main"
       "media_main"
     ];
 
-    widget = {
+    widget = sparkles.widgets // {
       clock_main = {
         type = "clock";
         output = "Odyssey";
@@ -273,8 +280,12 @@ let
   };
 in
 {
-  # Timer that flips the bar between top and bottom to spread OLED wear.
-  imports = [ ./burn-in.nix ];
+  # burn-in: timer that flips the bar between top and bottom to spread OLED wear.
+  # reset-desktop-widgets: keeps noctalia's saved layout from shadowing this config.
+  imports = [
+    ./burn-in.nix
+    ./reset-desktop-widgets.nix
+  ];
 
   home.packages = [
     noctalia-v5.packages.${pkgs.stdenv.hostPlatform.system}.default
