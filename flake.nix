@@ -189,9 +189,6 @@
             # Native DP 1.4a (+DSC) to the Samsung G60SD: 360Hz, 10 bpc, VRR.
             samsungFullLink = true;
             enableLocalLLM = true;
-            # Trial: niri session installed alongside Hyprland (picked in SDDM).
-            # Its config is wired to noctalia, so the dux variant leaves it out.
-            enableNiri = shell == "noctalia";
             desktopShell = shell;
           };
         };

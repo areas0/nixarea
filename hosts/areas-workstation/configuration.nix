@@ -85,16 +85,12 @@
     desktopManager.plasma6.enable = true;
     displayManager.sddm.enable = true;
     displayManager.sddm.wayland.enable = true;
-    # 26.11: the niri module also sets a default session, which conflicts with
-    # plasma6's. Pin it to what 26.05 resolved to; SDDM remembers the last
-    # session actually picked anyway.
-    displayManager.defaultSession = "plasma";
   };
 
-  # niri session alongside Hyprland — shows up as its own SDDM entry. The module
-  # wires portals (gnome+gtk), gnome-keyring and polkit for the niri session.
-  programs.niri.enable = true;
-  programs.niri.useNautilus = false; # thunar is the file manager; keep FileChooser on gtk
+  # The secret service (org.freedesktop.secrets): noctalia keeps its encrypted
+  # clipboard history under a key stored there, so it is enabled explicitly
+  # instead of depending on a session module to bring it.
+  services.gnome.gnome-keyring.enable = true;
 
   programs.steam.enable = true;
   programs.steam.gamescopeSession.enable = true;

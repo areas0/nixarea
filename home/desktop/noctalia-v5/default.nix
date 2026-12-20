@@ -181,7 +181,7 @@ let
       sunrise = "07:30";
     };
 
-    # Replaces hyprsunset (Hyprland-only CTM protocol, dead under niri).
+    # The night light for every host (hyprsunset is no longer used).
     # Same 5000K night temperature as the old hyprsunset profile.
     nightlight = {
       enabled = true;
