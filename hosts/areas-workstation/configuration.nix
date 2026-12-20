@@ -137,8 +137,12 @@
   services.sunshine = {
     enable = true;
     autoStart = true;
-    capSysAdmin = true; # only needed for Wayland -- omit this when using with Xorg
     openFirewall = true;
+    # cudaSupport adds /run/opengl-driver/lib to the RUNPATH so NVENC can
+    # dlopen libcuda / libnvidia-encode; the stock build falls back to libx264.
+    # No capSysAdmin: that is only needed for `capture = kms`, and the NixOS
+    # cap wrapper strips LD_LIBRARY_PATH, which would break driver lookup.
+    package = pkgs.sunshine.override { cudaSupport = true; };
   };
 
   system.stateVersion = "25.11";
