@@ -166,6 +166,35 @@
           pkgs-unstable.transmission-remote-gtk
         ];
       };
+
+      # The workstation can also be built with Dux Modular Shell instead of
+      # noctalia, to try it as a whole desktop. `desktopShell` is the knob (default
+      # "noctalia"); the "-dux" output below flips it. Try it without making it the
+      # boot default, so a reboot undoes it:
+      #   sudo nixos-rebuild test --flake .#areas-workstation-dux
+      workstationHost =
+        shell:
+        mkHost {
+          hostConfig = ./hosts/areas-workstation/configuration.nix;
+          hardwareConfig = ./hosts/areas-workstation/hardware-configuration.nix;
+          extraSpecialArgs = { inherit extraGamingPackages; };
+          extraModules = [
+            ./modules/docker.nix
+            nix-citizen.nixosModules.default
+            ./hosts/areas-workstation/star-citizen.nix
+          ]
+          ++ nixpkgs.lib.optional (shell == "dux") ./modules/dux-shell.nix;
+          additionalConfig = personalConfig // {
+            isNvidia = true;
+            # Native DP 1.4a (+DSC) to the Samsung G60SD: 360Hz, 10 bpc, VRR.
+            samsungFullLink = true;
+            enableLocalLLM = true;
+            # Trial: niri session installed alongside Hyprland (picked in SDDM).
+            # Its config is wired to noctalia, so the dux variant leaves it out.
+            enableNiri = shell == "noctalia";
+            desktopShell = shell;
+          };
+        };
     in
     {
       formatter.${system} = pkgs.nixfmt;
@@ -194,24 +223,8 @@
           additionalConfig = workConfig;
         };
 
-        areas-workstation = mkHost {
-          hostConfig = ./hosts/areas-workstation/configuration.nix;
-          hardwareConfig = ./hosts/areas-workstation/hardware-configuration.nix;
-          extraSpecialArgs = { inherit extraGamingPackages; };
-          extraModules = [
-            ./modules/docker.nix
-            nix-citizen.nixosModules.default
-            ./hosts/areas-workstation/star-citizen.nix
-          ];
-          additionalConfig = personalConfig // {
-            isNvidia = true;
-            # Native DP 1.4a (+DSC) to the Samsung G60SD: 360Hz, 10 bpc, VRR.
-            samsungFullLink = true;
-            enableLocalLLM = true;
-            # Trial: niri session installed alongside Hyprland (picked in SDDM).
-            enableNiri = true;
-          };
-        };
+        areas-workstation = workstationHost "noctalia";
+        areas-workstation-dux = workstationHost "dux";
 
         areas-thinkpad-home = mkHost {
           hostConfig = ./hosts/areas-thinkpad-home/configuration.nix;
