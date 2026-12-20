@@ -9,6 +9,7 @@ Personal multi-host NixOS flake. Three hosts share a common base and diverge via
 - `areas-thinkpad-work` — work laptop (work theme, no gaming packages)
 - `areas-thinkpad-home` — personal laptop (personal theme)
 - `areas-workstation` — desktop (personal theme, gaming/Star Citizen, docker)
+- `areas-workstation-dux` — the same machine with Dux Modular Shell (DMS) instead of noctalia, to try as a whole desktop: `sudo nixos-rebuild test --flake .#areas-workstation-dux` (not the boot default, so a reboot returns to noctalia)
 
 All are `x86_64-linux`.
 
@@ -46,14 +47,14 @@ matugen-preview <wallpaper> [scheme-type|all] [contrast] [lightness-dark]
 
 ### `flake.nix` → `lib/mkHost.nix` → host
 
-`flake.nix` defines two per-host attrsets — `workConfig` and `personalConfig` — carrying `wallpaper`, `theme`, `isLaptop`, `additionalPackages`. Each host calls `mkHost { hostConfig; hardwareConfig; additionalConfig; extraSpecialArgs?; extraModules?; }`.
+`flake.nix` defines two per-host attrsets — `workConfig` and `personalConfig` — carrying `wallpaper`, `theme`, `additionalPackages`; a host may add keys such as `desktopShell` (`noctalia`, the default, or `dux`). Each host calls `mkHost { hostConfig; hardwareConfig; additionalConfig; extraSpecialArgs?; extraModules?; }`.
 
 `lib/mkHost.nix` assembles the `nixosSystem`:
 
 1. Imports `hosts/configuration.nix` (shared NixOS config: Hyprland, pipewire, fonts, fr/en locale, zsh, `areas` user, firewall, networking).
 2. Imports the host's own `configuration.nix` + `hardware-configuration.nix`.
 3. Wires `stylix` with `additionalConfig.wallpaper` as the image and a base16 scheme produced by `lib/matugen.nix` from that same wallpaper.
-4. Wires `home-manager` with `home/` as the user module and passes `pkgs`, `pkgs-unstable`, `nvchad4nix`, `zen`, `claude-code`, and `additionalConfig` via `home-manager.extraSpecialArgs`. `sharedModules` pulls in the zen-browser and noctalia home modules.
+4. Wires `home-manager` with `home/` as the user module and passes `pkgs`, `pkgs-unstable`, `nvchad4nix`, `zen`, `claude-code`, and `additionalConfig` via `home-manager.extraSpecialArgs`. `sharedModules` pulls in the zen-browser home module.
 5. `home-manager.backupFileExtension = "backup"` — conflicting files get renamed rather than blocking activation.
 
 ### Theming pipeline
@@ -62,15 +63,17 @@ Wallpaper → `lib/matugen.nix` (build-time `runCommand` invoking the `matugen` 
 
 Per-host theme knobs live in `flake.nix` (`defaultTheme`, `personalConfig.theme`): `schemeType`, `contrast`, `lightnessDark`, `amoled`. `stylix.polarity = "dark"` is hard-set in `hosts/configuration.nix`.
 
-At the user level, `home/home.nix` wraps `matugen` in a shell script that injects `--source-color-index 0` when missing, so runtime consumers match the build-time scheme.
+At the user level, `home/home.nix` wraps `matugen` in a shell script that injects `--source-color-index 0` when the caller has not passed it, so runtime consumers match the build-time scheme.
 
 ### Home-manager layout (`home/`)
 
 `home/default.nix` imports `home.nix` (packages + session vars + mime) plus four category directories: `programs/`, `desktop/`, `editor/`, `shell/`. Each category has its own `default.nix` that enumerates the modules it imports.
 
-Note: `home/desktop/hyprland/hyprland.lua` is the whole Hyprland runtime config (Hyprland loads it instead of `hyprland.conf`); `settings.nix` only enables the home-manager module. Idle, lock, night light and the launcher are handled by noctalia, so there are no hypridle/hyprlock/hyprpaper/hyprpanel/walker modules. `niri` is imported only when `additionalConfig.enableNiri` is set, and `hyprsunset` only when it isn't.
+Note: `home/desktop/hyprland/hyprland.lua` is the whole Hyprland runtime config (Hyprland loads it instead of `hyprland.conf`); `settings.nix` only enables the home-manager module. Idle, lock, night light and the launcher are handled by noctalia, so there are no hyprlock/hyprpaper/hyprpanel/walker/hyprsunset modules (night light is the shell's own; hypridle exists only in the dux variant). The Lua branches on `additionalConfig.desktopShell`, substituted into it by `hyprland/default.nix` as `@desktopShell@`.
 
-`home/desktop/noctalia-v5` is the only noctalia module (the legacy v4 shell and its `noctalia`/`noctalia-qs` flake inputs have been removed) and is imported unconditionally for every host. It's a complete rewrite of the old shell — no Quickshell, no home-manager module from upstream, configuration is a TOML file generated via `pkgs.formats.toml` and dropped at `~/.config/noctalia/config.toml`. The `noctalia-v5` flake input tracks noctalia-shell's default branch directly (no tag pin) — `nix flake update noctalia-v5` picks up whatever is at HEAD.
+`home/desktop/noctalia-v5` is the only noctalia module (the legacy v4 shell and its `noctalia`/`noctalia-qs` flake inputs have been removed) and is imported when `additionalConfig.desktopShell` is `noctalia` (the default). It's a complete rewrite of the old shell — no Quickshell, no home-manager module from upstream, configuration is a TOML file generated via `pkgs.formats.toml` and dropped at `~/.config/noctalia/config.toml`. The `noctalia-v5` flake input tracks noctalia-shell's default branch directly (no tag pin) — `nix flake update noctalia-v5` picks up whatever is at HEAD.
+
+`home/desktop/dux` (with `modules/dux-shell.nix`) is the alternative shell, Dux Modular Shell from nixpkgs (`programs.dux-shell`, 2.1.2), used only by `areas-workstation-dux`. `theme.nix` hands DMS noctalia's own palette as a custom theme (generated at build time by `noctalia theme`) and pushes the wallpaper, matugen scheme and night temperature over `dms ipc call`, only where they differ; `idle.nix` reproduces noctalia's idle lock/screen-off with hypridle; `burn-in.nix` flips the bar over `bar setPosition`; `plugins.nix` links pinned, reviewed DMS plugins (GPU/VRAM bar widgets). DMS 2.1.2's settings IPC rejects objects and arrays and unknown keys, so anything array-shaped (the bar's widget layout, control-center tiles) is set once in its GUI and kept by DMS, not declared here. DMS's QML is not shipped as files; its settings keys are in `quickshell/Common/settings/SettingsSpec.js` of the `duxlabs-dev/dux-shell` repo at the matching tag.
 
 `home/programs/claude-code` themes Claude Code itself with the Evangelion look. `~/.claude/settings.json` also holds state Claude Code writes (enabled plugins, permissions, model), so it is not a store symlink: the module builds a JSON patch (theme, statusline, spinner verbs and tips, startup announcements, and the mod's marketplace plus its `enabledPlugins` entry) and merges it in with `jq` at activation, so other keys survive and Nix wins on its own. The themes (`eva-theme.json`, `eva-00-theme.json`, `eva-02-theme.json`) are linked into `~/.claude/themes/`. `mods/nerv-magi` is a Claude Code mod (plugin with function hooks, TypeScript): it is linked at `~/.claude/eva-mods/nerv-magi`, which is both the plugin and a one-plugin `directory` marketplace named `eva`, so Claude Code loads it in place from the store. Work on it with `claude plugin validate` and `claude plugin test` on that folder, then `/reload-plugins` after a rebuild; the pixel art in `hooks/art.ts` is pure functions that can be rendered to PNG outside Claude Code. New files under `home/` must be `git add`ed before a rebuild, since a flake only sees tracked files.
 
@@ -103,7 +106,7 @@ Active hooks:
 ### Adding a home-manager module
 
 - Single-file module → `home/<category>/<name>.nix`.
-- Multi-file module → `home/<category>/<name>/default.nix` + siblings (see `home/desktop/noctalia/` and `home/desktop/hyprland/` for the pattern).
+- Multi-file module → `home/<category>/<name>/default.nix` + siblings (see `home/desktop/noctalia-v5/` and `home/desktop/hyprland/` for the pattern).
 - Import it from that category's `default.nix`. Categories: `programs/`, `desktop/`, `editor/`, `shell/`. A module is inert until it's imported — don't assume Nix auto-discovers files.
 
 ### Adding a NixOS module
@@ -115,7 +118,7 @@ Active hooks:
 
 1. Create `hosts/<name>/configuration.nix` and `hosts/<name>/hardware-configuration.nix` (generate the latter with `nixos-generate-config`).
 2. Register it in `flake.nix` `nixosConfigurations` with a `mkHost` call.
-3. Pick an `additionalConfig` — reuse `workConfig`/`personalConfig` or define a new one with `wallpaper`, `theme`, `isLaptop`, `additionalPackages`.
+3. Pick an `additionalConfig` — reuse `workConfig`/`personalConfig` or define a new one with `wallpaper`, `theme`, `additionalPackages`.
 
 ### Theme changes
 
