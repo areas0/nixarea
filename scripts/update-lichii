@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Bump pkgs/lichii/default.nix to the latest RedSyl/lichii-superbuild release.
+#
+# Usage: scripts/update-lichii [--check]
+#   --check   only report whether a newer release exists, change nothing
+#
+# The AppImage is downloaded from the release's asset link and its sha256 is
+# checked against the release's published SHA256SUMS before the file is touched.
+set -euo pipefail
+
+PROJECT="RedSyl%2Flichii-superbuild"
+API="https://gitgud.io/api/v4/projects/${PROJECT}/releases?per_page=1"
+NIX_FILE="$(cd "$(dirname "$0")/.." && pwd)/pkgs/lichii/default.nix"
+
+release="$(curl -fsS "$API" | jq '.[0]')"
+tag="$(jq -r '.tag_name' <<<"$release")"
+version="${tag#v}"
+asset="Lichii-${tag}-linux-x64-pgo.AppImage"
+
+current="$(sed -nE 's/^  version = "([^"]+)";/\1/p' "$NIX_FILE")"
+echo "current: v${current}  latest: ${tag}"
+
+if [[ "$current" == "$version" ]]; then
+  echo "already up to date"
+  exit 0
+fi
+if [[ "${1:-}" == "--check" ]]; then
+  echo "update available"
+  exit 0
+fi
+
+link() { jq -r --arg n "$1" '.assets.links[] | select(.name == $n) | .direct_asset_url' <<<"$release"; }
+url="$(link "$asset")"
+sums_url="$(link "Lichii-${tag}-SHA256SUMS.txt")"
+[[ -n "$url" ]] || { echo "no asset named $asset in release $tag" >&2; exit 1; }
+[[ -n "$sums_url" ]] || { echo "no SHA256SUMS in release $tag" >&2; exit 1; }
+
+expected_hex="$(curl -fsS "$sums_url" | tr -d '\r' | awk -v f="$asset" '$2 == f || $2 == "*"f { print $1 }')"
+[[ -n "$expected_hex" ]] || { echo "$asset not listed in SHA256SUMS" >&2; exit 1; }
+
+echo "downloading $url"
+sri="$(nix store prefetch-file --json --name "$asset" "$url" | jq -r '.hash')"
+actual_hex="$(nix hash convert --hash-algo sha256 --to base16 "$sri")"
+if [[ "$actual_hex" != "$expected_hex" ]]; then
+  echo "sha256 mismatch: downloaded $actual_hex, SHA256SUMS says $expected_hex" >&2
+  exit 1
+fi
+echo "sha256 verified against SHA256SUMS: $sri"
+
+sed -i -E \
+  -e "s|^  version = \"[^\"]+\";|  version = \"${version}\";|" \
+  -e "s|^(    url = )\"[^\"]+\";|\1\"${url}\";|" \
+  -e "s|^(    hash = )\"[^\"]+\";|\1\"${sri}\";|" \
+  "$NIX_FILE"
+
+echo "updated $NIX_FILE to ${tag}"
