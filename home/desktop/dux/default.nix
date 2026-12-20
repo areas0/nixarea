@@ -6,6 +6,7 @@
   imports = [
     ./burn-in.nix
     ./theme.nix
+    ./plugins.nix
     ./idle.nix
   ];
 
