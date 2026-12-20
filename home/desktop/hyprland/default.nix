@@ -16,14 +16,23 @@
   #
   # `@samsungFullLink@` in the lua file is substituted per host from
   # additionalConfig (true only where the Samsung gets a DP 1.4+DSC link).
+  # `@desktopShell@` is "noctalia" (the default) or "dux", see the `<host>-dux`
+  # flake outputs.
   # `@primary@` / `@tertiary@` / `@outline@` are bare RRGGBB hex values from the
   # stylix (matugen) palette, so the borders and shadows in the lua file follow
   # the wallpaper theme instead of hardcoding colours.
   wayland.windowManager.hyprland.extraConfig =
     builtins.replaceStrings
-      [ "@samsungFullLink@" "@primary@" "@tertiary@" "@outline@" ]
+      [
+        "@samsungFullLink@"
+        "@desktopShell@"
+        "@primary@"
+        "@tertiary@"
+        "@outline@"
+      ]
       [
         (lib.boolToString (additionalConfig.samsungFullLink or false))
+        (additionalConfig.desktopShell or "noctalia")
         config.lib.stylix.colors.base0D
         config.lib.stylix.colors.base0E
         config.lib.stylix.colors.base03

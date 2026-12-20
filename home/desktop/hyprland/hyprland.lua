@@ -81,6 +81,13 @@ local fileManager = "thunar"
 
 local noctaliaLaunch = "noctalia"
 
+-- The desktop shell this session runs: "noctalia" (the default) or "dux" (Dux
+-- Modular Shell, the `<host>-dux` flake outputs). Substituted per host by
+-- default.nix from additionalConfig.desktopShell; everything shell-specific
+-- below branches on it.
+local shell = "@desktopShell@"
+local isDux = (shell == "dux")
+
 -- Stylix (matugen) palette as bare RRGGBB hex, substituted by default.nix. Wrap
 -- with rgba(<hex><alpha>) where an alpha is wanted. Hyprland's own `rgb()` /
 -- `rgba()` string syntax is what hl.config colour fields expect.
@@ -88,20 +95,39 @@ local primary  = "@primary@"
 local tertiary = "@tertiary@"
 local outline  = "@outline@"
 
--- Full IPC command per action, in the flat `noctalia msg <command>` scheme.
-local nc = {
-    lock          = "noctalia msg session lock",
-    launcher      = "noctalia msg panel-toggle launcher",
-    windows       = "noctalia msg window-switcher",
-    clipboard     = "noctalia msg panel-toggle clipboard",
-    widgetsEdit   = "noctalia msg desktop-widgets-edit",
-    widgetsToggle = "noctalia msg desktop-widgets-toggle",
-    volUp         = "noctalia msg volume-up",
-    volDown       = "noctalia msg volume-down",
-    volMute       = "noctalia msg volume-mute",
-    briUp         = "noctalia msg brightness-up",
-    briDown       = "noctalia msg brightness-down",
-}
+-- Full IPC command per action. noctalia: the flat `noctalia msg <command>`
+-- scheme. dux: `dms ipc call <target> <function>` (names from the DMS docs'
+-- Hyprland keybind list). A nil entry means that shell has no counterpart and
+-- the bind is skipped.
+local nc
+if isDux then
+    local dms = "dms ipc call "
+    nc = {
+        lock      = dms .. "lock lock",
+        launcher  = dms .. "spotlight toggle",
+        windows   = dms .. "hypr toggleOverview",
+        clipboard = dms .. "clipboard toggle",
+        volUp     = dms .. "audio increment 3",
+        volDown   = dms .. "audio decrement 3",
+        volMute   = dms .. "audio mute",
+        briUp     = dms .. [[brightness increment 5 ""]],
+        briDown   = dms .. [[brightness decrement 5 ""]],
+    }
+else
+    nc = {
+        lock          = "noctalia msg session lock",
+        launcher      = "noctalia msg panel-toggle launcher",
+        windows       = "noctalia msg window-switcher",
+        clipboard     = "noctalia msg panel-toggle clipboard",
+        widgetsEdit   = "noctalia msg desktop-widgets-edit",
+        widgetsToggle = "noctalia msg desktop-widgets-toggle",
+        volUp         = "noctalia msg volume-up",
+        volDown       = "noctalia msg volume-down",
+        volMute       = "noctalia msg volume-mute",
+        briUp         = "noctalia msg brightness-up",
+        briDown       = "noctalia msg brightness-down",
+    }
+end
 
 
 -- ----------------------------------------------------------------------------
@@ -134,7 +160,13 @@ end
 -- function to "hyprland.start" and call hl.exec_cmd for each program.
 hl.on("hyprland.start", function()
     hl.exec_cmd("code")
-    hl.exec_cmd(noctaliaLaunch)
+    if isDux then
+        -- The NixOS module starts dms.service with graphical-session.target;
+        -- starting it again is a no-op, and covers the target not being up yet.
+        hl.exec_cmd("systemctl --user start dms.service")
+    else
+        hl.exec_cmd(noctaliaLaunch)
+    end
     hl.exec_cmd("wl-paste --watch cliphist store")
 end)
 
@@ -331,12 +363,15 @@ hl.monitor({
 -- Acer XB253Q (TH5EE0058521), currently seen as DP-2. Matched by EDID desc so
 -- this stays host-agnostic. Rotated to portrait; transform = 3 is
 -- 270deg clockwise (90deg counter-clockwise) — confirmed correct orientation.
+-- "auto-left" puts it on the left edge of the layout, i.e. to the left of the
+-- Samsung below (which stays "auto" = right edge).
 hl.monitor({
     output    = "desc:Acer Technologies XB253Q TH5EE0058521",
-    mode      = "1920x1080@60",
-    position  = "auto",
+    mode      = "1920x1080@143.98",
+    position  = "auto-left",
     scale     = 1,
     transform = 3,
+    vrr       = 1,  -- variable refresh rate (VRR) on this panel is supported and enabled
 })
 
 -- 360Hz HDR OLED (Samsung Odyssey G60SD). Matched by EDID `desc:` rather than
@@ -435,6 +470,20 @@ hl.window_rule({
 hl.layer_rule({
     name  = "noctalia-blur",
     match = { namespace = "^noctalia" },
+    blur         = true,
+    blur_popups  = true,
+    ignore_alpha = 0.3,
+    xray         = true,
+})
+
+-- DMS animates its own surfaces (the DMS docs set no_anim on its namespace, so
+-- Hyprland's layer animations would double up) and is given the same glass
+-- blur as noctalia. The exact namespaces are a guess at "dms*"; check them with
+-- `hyprctl layers` if the blur does not show.
+hl.layer_rule({
+    name  = "dms-glass",
+    match = { namespace = "^dms" },
+    no_anim      = true,
     blur         = true,
     blur_popups  = true,
     ignore_alpha = 0.3,
@@ -577,8 +626,10 @@ hl.bind(mod .. " + W",       hl.dsp.exec_cmd(nc.windows))
 hl.bind(mod .. " + C",       hl.dsp.exec_cmd(nc.clipboard))
 
 -- ---- Desktop widgets -----------------------------------------------------
-hl.bind(mod .. " + period",         hl.dsp.exec_cmd(nc.widgetsEdit))
-hl.bind(mod .. " + SHIFT + period", hl.dsp.exec_cmd(nc.widgetsToggle))
+if nc.widgetsEdit then
+    hl.bind(mod .. " + period",         hl.dsp.exec_cmd(nc.widgetsEdit))
+    hl.bind(mod .. " + SHIFT + period", hl.dsp.exec_cmd(nc.widgetsToggle))
+end
 
 -- ---- Dwindle layout ------------------------------------------------------
 -- Recovery: rebuild the renderer and re-probe every connector. First thing to
@@ -647,12 +698,23 @@ end
 -- (save folder, copy to clipboard, freeze-before-select) lives in
 -- [shell.screenshot] in home/desktop/noctalia-v5/default.nix; the flags here only
 -- choose what to capture and whether to open the annotation editor first.
-hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen pick"),
-        { description = "screenshot: select a region -> file + clipboard" })
-hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen pick --annotate"),
-        { description = "screenshot: select a region, annotate, then save/copy" })
-hl.bind(mod .. " + SHIFT + P", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen"),
-        { description = "screenshot: focused monitor -> file + clipboard" })
+if isDux then
+    -- The pipelines noctalia's screenshot binds replaced (DMS's own screenshot
+    -- IPC was not checked): region and full screen to file + clipboard.
+    hl.bind(mod .. " + SHIFT + S",
+            hl.dsp.exec_cmd([[bash -c 'grim -g "$(slurp)" - | tee ~/Pictures/Screenshots/$(date +%Y%m%d_%H%M%S).png | wl-copy']]),
+            { description = "screenshot: select a region -> file + clipboard" })
+    hl.bind(mod .. " + SHIFT + P",
+            hl.dsp.exec_cmd([[bash -c 'grim - | tee ~/Pictures/Screenshots/$(date +%Y%m%d_%H%M%S).png | wl-copy']]),
+            { description = "screenshot: all outputs -> file + clipboard" })
+else
+    hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen pick"),
+            { description = "screenshot: select a region -> file + clipboard" })
+    hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen pick --annotate"),
+            { description = "screenshot: select a region, annotate, then save/copy" })
+    hl.bind(mod .. " + SHIFT + P", hl.dsp.exec_cmd("noctalia msg screenshot-fullscreen"),
+            { description = "screenshot: focused monitor -> file + clipboard" })
+end
 
 -- ---- Audio ---------------------------------------------------------------
 -- Note: no leading comma like hyprlang's `, XF86...`. A bare keysym means
@@ -705,7 +767,11 @@ hl.config({ decoration = { motion_blur = { enabled = false } } })
 local fx = { glow = true, motionBlur = false, blurVariant = 6 }
 
 local function fxNotify(title, body)
-    hl.exec_cmd(string.format([[bash -c 'noctalia msg notification-show "%s" "%s"']], title, body))
+    if isDux then
+        hl.exec_cmd(string.format([[bash -c 'notify-send "%s" "%s" 2>/dev/null || true']], title, body))
+    else
+        hl.exec_cmd(string.format([[bash -c 'noctalia msg notification-show "%s" "%s"']], title, body))
+    end
 end
 
 hl.bind(mod .. " + ALT + G", function()
@@ -907,6 +973,22 @@ if hasInternalLaptopDisplay then
         -- The external just left; pull workspaces 5-9 back to eDP-1.
         migrateLaptopWorkspaces("eDP-1")
     end)
+end
+
+
+-- =============================================================================
+-- DMS FRAGMENTS (dux sessions only)
+-- =============================================================================
+-- DMS writes its theme colours and window rules into ~/.config/hypr/dms/ and
+-- expects them required last. Only those two are pulled in: DMS's own layout,
+-- animations, cursor, input and binds fragments would replace this file's.
+-- Generate them once with `dms setup colors` (and `dms setup layout` for the
+-- window rules); a missing fragment is ignored. Because dms.colors comes last,
+-- DMS's palette wins over the stylix border colours set above.
+if isDux then
+    for _, fragment in ipairs({ "dms.colors", "dms.windowrules" }) do
+        pcall(require, fragment)
+    end
 end
 
 
