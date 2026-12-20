@@ -61,13 +61,10 @@
 -- ----------------------------------------------------------------------------
 -- HOST SELECTION
 -- ----------------------------------------------------------------------------
--- In the Nix module these are passed via `additionalConfig`. Here, since each
--- host gets its own deployed file, the simplest path is to hardcode per-host.
--- For the prototype we Lua-detect NVIDIA presence so one file works on all
--- three hosts; in production you'd probably template this from Nix.
+-- NVIDIA is detected at runtime, so one file serves every host. Per-host values
+-- that Nix knows (the shell, the Samsung link) are substituted into this file by
+-- default.nix instead.
 local isNvidia = io.open("/proc/driver/nvidia/version", "r") ~= nil
--- io.open returns a file handle or nil; `~=` is "not equal to" in Lua
--- (yes, really; `!=` is invalid syntax).
 
 
 -- ----------------------------------------------------------------------------
@@ -990,46 +987,3 @@ if isDux then
         pcall(require, fragment)
     end
 end
-
-
--- =============================================================================
--- TRANSLATION FIDELITY NOTES
--- =============================================================================
---   * env: 1:1 mapping, plus an `if isNvidia` runtime branch (vs Nix-eval-time).
---   * exec-once: fan-out of hl.exec_cmd inside an "hyprland.start" handler.
---   * settings: hl.config{} calls are merged across the file.
---   * monitor + monitorv2: collapsed into hl.monitor() per output. EDID match
---     uses output = "desc:..."; sdr_eotf is now a string with both numeric
---     and named values supported (see TransferFunction.cpp comment above).
---   * windowrule "PROP, match:K V, match:K V": rule props alongside a single
---     `match = {...}` table. `name` is optional but enables update-by-name.
---   * Generated workspace binds: Lua's for loop replaces builtins.genList.
---   * extraConfig submaps: hl.define_submap("name", fn). Repeat keys via
---     `{ repeating = true }` opt instead of `binde`.
---
--- Open questions:
---   * `output = "desc:..."` follows the hyprlang convention and is recognized
---     in src/helpers/Monitor.cpp:1172 / WorkspaceRuleManager.cpp:61, but I
---     haven't end-to-end-tested the Lua path against a real EDID-matched
---     monitor. Sanity-check after deploy.
---
--- Independent of Lua migration:
---   * `render.cm_fs_passthrough` was REMOVED in 0.55. The current settings.nix
---     line 73 will silently error on the first 0.55 rebuild (regardless of
---     whether you migrate to Lua). Drop that key from settings.nix now.
---
--- What's NICER than hyprlang:
---   * Real loops/conditionals at file-eval time, no genList gymnastics.
---   * hl.dsp.focus({window = "class:..."}) instead of shelling out via bash.
---   * Typed properties on rules; no string parsing of "PROP, match:K V".
---   * Shared local strings (terminal, noctalia) instead of $vars.
---   * Submaps are declarative blocks via hl.define_submap, not stateful
---     `submap = name` sentinels in raw text.
---
--- What's WORSE / bookkeeping:
---   * Rules can have a `name`; passing the same name re-registers (updates)
---     the existing rule rather than duplicating. Optional, but useful for
---     identifying rules in logs / the eventual hyprctl introspection.
---   * No home-manager `wayland.windowManager.hyprland.settings` typing — if
---     we ship this, we lose the Nix-side schema and have to duplicate per host.
--- =============================================================================
