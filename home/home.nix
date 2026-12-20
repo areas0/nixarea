@@ -7,15 +7,26 @@
 }:
 
 let
+  # Adds `--source-color-index 0` after `image` unless the caller already passes
+  # the flag, so runtime consumers pick the same source colour as the build-time
+  # scheme. The whole argument list is checked first: matugen rejects the flag
+  # twice, and callers such as DMS put it after the image path.
   matugen-wrapped = pkgs.writeShellScriptBin "matugen" ''
-    args=()
-    has_index=false
     for arg in "$@"; do
-      [[ "$arg" == "--source-color-index" ]] && has_index=true
+      case "$arg" in
+        --source-color-index | --source-color-index=*)
+          exec ${pkgs-unstable.matugen}/bin/matugen "$@"
+          ;;
+      esac
+    done
+
+    args=()
+    injected=false
+    for arg in "$@"; do
       args+=("$arg")
-      if [[ "$arg" == "image" ]] && ! $has_index; then
+      if [[ "$arg" == "image" ]] && ! $injected; then
         args+=("--source-color-index" "0")
-        has_index=true
+        injected=true
       fi
     done
     exec ${pkgs-unstable.matugen}/bin/matugen "''${args[@]}"
