@@ -9,6 +9,7 @@
   imports = [
     ../../modules/bluetooth.nix
     ../../modules/llm.nix
+    ../../modules/gpu-reserve.nix
   ];
 
   # CUDA is unfree, so cache.nixos.org doesn't carry it (incl. ollama-cuda).
